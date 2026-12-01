@@ -15,13 +15,15 @@ import { useAuth } from '@/hooks/useAuth';
 // ─────────────────────────────────────────────────────────────────────────
 // ── Vercel Blob Storage Video URLs ───────────────────────────────────────
 // Vercel → Storage → Blob → Browse → file click → URL copy කරලා paste කරන්න
+// Paste each Vercel Blob video URL BETWEEN the backticks (one per line).
+// Line breaks / spaces from copy-paste are stripped automatically.
 const PEXELS_VIDEOS = [
- ', https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4
- ', https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4
- ', https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4
- ', https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4
- ', https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4
-]
+  `https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4`,
+  `https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4`,
+  `https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4`,
+  `https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4`,
+  `https://utiegh775utdcasa.public.blob.vercel-storage.com/Big_Asian_tits_3.mp4`,
+].map((u) => u.replace(/\s+/g, ''));
 
 export const VIRTUAL_GIRLS = [
   {
