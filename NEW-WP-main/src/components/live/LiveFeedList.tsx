@@ -19,6 +19,7 @@ interface LiveStreamItem {
   viewerCount: number;
   status: string;
   startedAtMillis: number | null;
+  heartbeatMillis: number | null;
 }
 
 // A stream whose doc was never marked "ended" (tab closed, app killed,
@@ -26,6 +27,8 @@ interface LiveStreamItem {
 // hidden — this is what stops the same host from showing up as "live"
 // several times over from old, abandoned stream docs.
 const STALE_STREAM_MS = 6 * 60 * 60 * 1000; // 6 hours
+// Host sends a heartbeat every 20s. No heartbeat for this long = not live.
+const HEARTBEAT_TIMEOUT_MS = 75 * 1000;
 
 // Hash a string to get a consistent color
 function getHashColor(str: string): string {
@@ -42,7 +45,13 @@ function getHashColor(str: string): string {
 }
 
 export default function LiveFeedList() {
-  const [streams, setStreams] = useState<LiveStreamItem[]>([]);
+  const [allStreams, setAllStreams] = useState<LiveStreamItem[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+  // Re-evaluate heartbeats even when Firestore sends no new snapshot.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(t);
+  }, []);
   const { setShowLivePage } = useAppStore();
   const { setViewing } = useLiveStore();
 
@@ -61,6 +70,8 @@ export default function LiveFeedList() {
         snapshot.forEach((doc) => {
           const data = doc.data();
           const startedAtMillis: number | null = data.startedAt?.toMillis?.() ?? null;
+          // serverTimestamp() is null for a moment on the writer's own device
+          const heartbeatMillis: number | null = data.lastHeartbeat?.toMillis?.() ?? null;
           // Skip streams whose doc never got cleaned up after the host's
           // tab/app closed abruptly.
           if (startedAtMillis && now - startedAtMillis > STALE_STREAM_MS) return;
@@ -74,6 +85,7 @@ export default function LiveFeedList() {
             viewerCount: data.viewerCount || 0,
             status: data.status || 'active',
             startedAtMillis,
+            heartbeatMillis,
           });
         });
 
@@ -90,9 +102,7 @@ export default function LiveFeedList() {
         }
         activeStreams = Array.from(newestPerHost.values());
 
-        // Sort by viewer count (most popular first), limit to 10
-        activeStreams.sort((a, b) => b.viewerCount - a.viewerCount);
-        setStreams(activeStreams.slice(0, 10));
+        setAllStreams(activeStreams);
       }, (err) => {
         console.error('[LiveFeedList] Error listening to live streams:', err);
       });
@@ -104,6 +114,15 @@ export default function LiveFeedList() {
       if (unsubscribe) unsubscribe();
     };
   }, []);
+
+  // Only streams whose host is genuinely still broadcasting (fresh heartbeat),
+  // most popular first, max 10.
+  const streams = useMemo(() => {
+    return allStreams
+      .filter((st) => st.heartbeatMillis !== null && now - st.heartbeatMillis < HEARTBEAT_TIMEOUT_MS)
+      .sort((a, b) => b.viewerCount - a.viewerCount)
+      .slice(0, 10);
+  }, [allStreams, now]);
 
   const handleStreamClick = (stream: LiveStreamItem) => {
     requestAppFullscreen();
