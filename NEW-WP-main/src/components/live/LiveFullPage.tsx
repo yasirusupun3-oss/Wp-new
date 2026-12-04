@@ -153,6 +153,8 @@ export default function LiveFullPage() {
     setMicEnabled,
     setCameraEnabled,
     switchCamera,
+    resumePlayback,
+    debug,
     localVideoTrack,
     remoteVideoTrack,
     error: agoraError,
@@ -160,6 +162,7 @@ export default function LiveFullPage() {
 
   const videoContainerRef = useRef<HTMLDivElement>(null);
   const hasStartedRef = useRef(false);
+  const [waitedTooLong, setWaitedTooLong] = useState(false);
 
   // ─── Local State ──────────────────────────────────────────────────────
   const [elapsedTime, setElapsedTime] = useState(0);
@@ -343,6 +346,29 @@ export default function LiveFullPage() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [liveMessages]);
+
+  // Viewer: if no host video shows up within 10s, reveal the status text so
+  // the problem (token, join, host not publishing...) is visible.
+  useEffect(() => {
+    if (!isViewing || isHosting || remoteVideoTrack) { setWaitedTooLong(false); return; }
+    const t = setTimeout(() => setWaitedTooLong(true), 10000);
+    return () => clearTimeout(t);
+  }, [isViewing, isHosting, remoteVideoTrack]);
+
+  // ─── Viewer: if the browser blocked autoplay (audio needs a user gesture),
+  // silently resume on the viewer's first touch — no button shown.
+  useEffect(() => {
+    if (!isViewing || isHosting) return;
+    const resume = () => {
+      resumePlayback();
+      videoContainerRef.current?.querySelector('video')?.play().catch(() => {});
+    };
+    const events = ['pointerdown', 'touchstart', 'click'] as const;
+    const once = () => { resume(); events.forEach(e => document.removeEventListener(e, once)); };
+    events.forEach(e => document.addEventListener(e, once, { passive: true }));
+    const t = setTimeout(resume, 800); // also try right after joining
+    return () => { clearTimeout(t); events.forEach(e => document.removeEventListener(e, once)); };
+  }, [isViewing, isHosting, remoteVideoTrack, resumePlayback]);
 
   // ─── Play the real video track (local for host, remote for viewer) ─────
   useEffect(() => {
@@ -560,6 +586,13 @@ export default function LiveFullPage() {
           ref={videoContainerRef}
           className="absolute inset-0 z-[5] [&>video]:!w-full [&>video]:!h-full [&>video]:!object-cover"
         />
+
+        {/* Shown only when the host's video hasn't arrived after 10s */}
+        {isViewing && !isHosting && !remoteVideoTrack && (waitedTooLong || !!agoraError) && (
+          <pre className="absolute top-14 left-2 right-2 z-[70] text-[10px] leading-tight text-lime-300 bg-black/70 rounded p-2 whitespace-pre-wrap pointer-events-none">
+{`viewer debug:${debug || ' (nothing yet)'}\nremote video: ${remoteVideoTrack ? 'YES' : 'no'}${agoraError ? '\nerror: ' + agoraError : ''}`}
+          </pre>
+        )}
 
         {/* Gradient background simulating camera */}
         <div className="absolute inset-0">
