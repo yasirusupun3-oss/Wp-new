@@ -22,6 +22,8 @@ export interface UseAgoraLiveReturn {
   setMicEnabled: (enabled: boolean) => void;
   setCameraEnabled: (enabled: boolean) => void;
   switchCamera: () => Promise<void>;
+  resumePlayback: () => void;
+  debug: string;
   localVideoTrack: ICameraVideoTrack | null;
   remoteVideoTrack: IRemoteVideoTrack | null;
   isBroadcasting: boolean;
@@ -35,17 +37,22 @@ export function useAgoraLive(): UseAgoraLiveReturn {
   const clientRef = useRef<IAgoraRTCClient | null>(null);
   const localVideoTrackRef = useRef<ICameraVideoTrack | null>(null);
   const localAudioTrackRef = useRef<IMicrophoneAudioTrack | null>(null);
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const remoteAudioTrackRef = useRef<{ play: () => void; stop: () => void } | null>(null);
 
   const [localVideoTrack, setLocalVideoTrack] = useState<ICameraVideoTrack | null>(null);
   const [remoteVideoTrack, setRemoteVideoTrack] = useState<IRemoteVideoTrack | null>(null);
   const [isBroadcasting, setIsBroadcasting] = useState(false);
   const [isWatching, setIsWatching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [debug, setDebug] = useState('');
+  const log = useCallback((m: string) => { console.log('[live]', m); setDebug((p) => (p + '\n' + m).slice(-700)); }, []);
   const [currentStreamId, setCurrentStreamId] = useState<string | null>(null);
   const [channelName, setChannelName] = useState<string | null>(null);
 
   // Cleanup all resources (stop tracks, leave client)
   const cleanupClient = useCallback(() => {
+    if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
     if (localVideoTrackRef.current) {
       localVideoTrackRef.current.close().catch(() => {});
       localVideoTrackRef.current = null;
@@ -107,6 +114,7 @@ export function useAgoraLive(): UseAgoraLiveReturn {
         status: 'active',
         viewerCount: 0,
         startedAt: serverTimestamp(),
+        lastHeartbeat: serverTimestamp(),
       });
 
       const streamId = docRef.id;
@@ -146,6 +154,14 @@ export function useAgoraLive(): UseAgoraLiveReturn {
 
       await client.publish([microphoneTrack, cameraTrack]);
       setIsBroadcasting(true);
+
+      // Heartbeat: while the host is really broadcasting, touch the doc every
+      // 20s. Viewers' feed hides streams whose heartbeat stopped (app killed,
+      // phone died, tab closed) so no "ghost lives" are left in the list.
+      if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+      heartbeatRef.current = setInterval(() => {
+        updateDoc(doc(db, 'liveStreams', streamId), { lastHeartbeat: serverTimestamp() }).catch(() => {});
+      }, 20000);
 
       // Handle client errors
       client.on('error', (err) => {
@@ -207,7 +223,9 @@ export function useAgoraLive(): UseAgoraLiveReturn {
       clientRef.current = client;
 
       const user = useAuthStore.getState().user;
-      const uid = user?.uid || Math.floor(Math.random() * 1000000).toString();
+      // Unique per join: same account on another device (or watching its own
+      // stream) must not collide with the host's Agora uid (UID_CONFLICT).
+      const uid = `${user?.uid || 'guest'}_v${Math.floor(Math.random() * 1e6)}`;
 
       const tokenRes = await fetch('/api/agora-token', {
         method: 'POST',
@@ -221,15 +239,18 @@ export function useAgoraLive(): UseAgoraLiveReturn {
       }
 
       const { token } = await tokenRes.json();
+      log('1 token ok, uid=' + uid);
 
       // Helper to subscribe to one remote user's tracks
       const subscribeToUser = async (remoteUser: IAgoraRTCRemoteUser, mediaType: 'video' | 'audio') => {
         try {
           await client.subscribe(remoteUser, mediaType);
+          log('subscribed ' + mediaType + ' host=' + remoteUser.uid);
           if (mediaType === 'video' && remoteUser.videoTrack) {
             setRemoteVideoTrack(remoteUser.videoTrack as IRemoteVideoTrack);
           }
           if (mediaType === 'audio' && remoteUser.audioTrack) {
+            remoteAudioTrackRef.current = remoteUser.audioTrack;
             remoteUser.audioTrack.play();
           }
         } catch (err) {
@@ -239,6 +260,7 @@ export function useAgoraLive(): UseAgoraLiveReturn {
 
       // Set up future-publish listener BEFORE joining
       client.on('user-published', (remoteUser, mediaType) => {
+        log('host published ' + mediaType);
         subscribeToUser(remoteUser, mediaType);
       });
 
@@ -247,6 +269,7 @@ export function useAgoraLive(): UseAgoraLiveReturn {
       });
 
       client.on('user-left', () => {
+        log('host left channel');
         setRemoteVideoTrack(null);
       });
 
@@ -257,6 +280,7 @@ export function useAgoraLive(): UseAgoraLiveReturn {
 
       // Join the channel
       await client.join(APP_ID, chName, token, uid);
+      log('2 joined channel ' + chName + ', users in channel=' + client.remoteUsers.length);
       setIsWatching(true);
 
       // ── KEY FIX: Subscribe to users already in the channel ──────────────
@@ -273,6 +297,7 @@ export function useAgoraLive(): UseAgoraLiveReturn {
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to watch stream';
+      log('ERROR ' + message);
       setError(message);
       cleanupClient();
       setIsWatching(false);
@@ -307,6 +332,12 @@ export function useAgoraLive(): UseAgoraLiveReturn {
     }
   }, []);
 
+  // Called from a user tap: browsers only allow audio/video to start after a
+  // user gesture, so re-trigger playback of the remote audio here.
+  const resumePlayback = useCallback(() => {
+    try { remoteAudioTrackRef.current?.play(); } catch { /* ignore */ }
+  }, []);
+
   // Leave the stream
   const leaveStream = useCallback(() => {
     cleanupClient();
@@ -333,6 +364,8 @@ export function useAgoraLive(): UseAgoraLiveReturn {
     setMicEnabled,
     setCameraEnabled,
     switchCamera,
+    resumePlayback,
+    debug,
     localVideoTrack,
     remoteVideoTrack,
     isBroadcasting,
