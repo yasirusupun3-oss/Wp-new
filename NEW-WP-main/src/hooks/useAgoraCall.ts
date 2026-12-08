@@ -51,11 +51,11 @@ export function useAgoraCall(): UseAgoraCallReturn {
 
     // Close local tracks
     if (localVideoTrackRef.current) {
-      localVideoTrackRef.current.close().catch(() => {});
+      localVideoTrackRef.current.close();
       localVideoTrackRef.current = null;
     }
     if (localAudioTrackRef.current) {
-      localAudioTrackRef.current.close().catch(() => {});
+      localAudioTrackRef.current.close();
       localAudioTrackRef.current = null;
     }
 

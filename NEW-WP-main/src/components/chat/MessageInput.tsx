@@ -136,7 +136,8 @@ export default function MessageInput({
             whileHover={canSend ? { scale: 1.1 } : {}}
             whileTap={canSend ? { scale: 0.8 } : {}}
             onTapStart={() => setIsPressed(true)}
-            onTapEnd={() => setIsPressed(false)}
+            onTap={() => setIsPressed(false)}
+            onTapCancel={() => setIsPressed(false)}
             onClick={handleSend}
             disabled={!canSend}
             className={`w-11 h-11 flex items-center justify-center rounded-full disabled:opacity-30 disabled:cursor-not-allowed transition-all ${

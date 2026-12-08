@@ -62,7 +62,6 @@ export function GlassmorphismCard({
             : undefined,
         cursor: onClick ? 'pointer' : undefined,
         ...style,
-        background: style?.background || styleConfig.bg,
       }}
       whileHover={
         hover

@@ -54,11 +54,11 @@ export function useAgoraLive(): UseAgoraLiveReturn {
   const cleanupClient = useCallback(() => {
     if (heartbeatRef.current) { clearInterval(heartbeatRef.current); heartbeatRef.current = null; }
     if (localVideoTrackRef.current) {
-      localVideoTrackRef.current.close().catch(() => {});
+      localVideoTrackRef.current.close();
       localVideoTrackRef.current = null;
     }
     if (localAudioTrackRef.current) {
-      localAudioTrackRef.current.close().catch(() => {});
+      localAudioTrackRef.current.close();
       localAudioTrackRef.current = null;
     }
     if (clientRef.current) {
@@ -260,6 +260,7 @@ export function useAgoraLive(): UseAgoraLiveReturn {
 
       // Set up future-publish listener BEFORE joining
       client.on('user-published', (remoteUser, mediaType) => {
+        if (mediaType !== 'video' && mediaType !== 'audio') return;
         log('host published ' + mediaType);
         subscribeToUser(remoteUser, mediaType);
       });

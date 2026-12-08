@@ -47,22 +47,14 @@ export default function VideoCallOverlay({
   // Attach local video track to video element
   useEffect(() => {
     if (localVideoTrack && localVideoRef.current) {
-      localVideoTrack.play().then(() => {
-        if (localVideoRef.current) {
-          localVideoRef.current.srcObject = localVideoTrack.getMediaStream();
-        }
-      }).catch(() => {});
+      localVideoTrack.play(localVideoRef.current);
     }
   }, [localVideoTrack]);
 
   // Attach remote video track to video element
   useEffect(() => {
     if (remoteVideoTrack && remoteVideoRef.current) {
-      remoteVideoTrack.play().then(() => {
-        if (remoteVideoRef.current) {
-          remoteVideoRef.current.srcObject = remoteVideoTrack.getMediaStream();
-        }
-      }).catch(() => {});
+      remoteVideoTrack.play(remoteVideoRef.current);
     }
   }, [remoteVideoTrack]);
 

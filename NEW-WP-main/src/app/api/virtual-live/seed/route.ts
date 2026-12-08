@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
   }
   try {
     const db = getAdminDb();
-    const results = [];
+    const results: string[] = [];
     for (const host of VIRTUAL_HOSTS) {
       await db.collection('liveStreams').doc(host.id).set({
         hostId: host.id,

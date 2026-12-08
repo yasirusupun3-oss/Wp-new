@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const db = getAdminDb();
-    const results = [];
+    const results: string[] = [];
 
     for (const girl of AI_GIRLS) {
       await db.collection('users').doc(girl.uid).set(girl, { merge: true });

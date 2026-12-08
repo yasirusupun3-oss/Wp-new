@@ -29,6 +29,7 @@ export const VIRTUAL_GIRLS = [
   {
     id: 'virtual_live_01',
     name: 'සේවිලි',
+    emoji: '🌸',
     color: '#FF6B9D',
     videoUrl: PEXELS_VIDEOS[0],
     viewerBase: 47,
@@ -40,6 +41,7 @@ export const VIRTUAL_GIRLS = [
   {
     id: 'virtual_live_02',
     name: 'දිනාරා',
+    emoji: '💃',
     color: '#A855F7',
     videoUrl: PEXELS_VIDEOS[1],
     viewerBase: 83,
@@ -51,6 +53,7 @@ export const VIRTUAL_GIRLS = [
   {
     id: 'virtual_live_03',
     name: 'සඳුනි',
+    emoji: '🎵',
     color: '#06B6D4',
     videoUrl: PEXELS_VIDEOS[2],
     viewerBase: 31,
@@ -62,6 +65,7 @@ export const VIRTUAL_GIRLS = [
   {
     id: 'virtual_live_04',
     name: 'නෙත්මි',
+    emoji: '🌼',
     color: '#F59E0B',
     videoUrl: PEXELS_VIDEOS[3],
     viewerBase: 62,
@@ -73,6 +77,7 @@ export const VIRTUAL_GIRLS = [
   {
     id: 'virtual_live_05',
     name: 'හසිනි',
+    emoji: '🍃',
     color: '#10B981',
     videoUrl: PEXELS_VIDEOS[4],
     viewerBase: 29,
