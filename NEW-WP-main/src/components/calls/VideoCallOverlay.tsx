@@ -5,10 +5,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Mic, MicOff, Camera, CameraOff, PhoneOff, SwitchCamera, AlertCircle } from 'lucide-react';
 import { useAgoraCall } from '@/hooks/useAgoraCall';
 import { useAuthStore, useWalletStore } from '@/lib/store';
+import { authFetch } from '@/lib/authFetch';
+import { listenCall, setCallStatus } from '@/lib/calls';
 
 interface VideoCallOverlayProps {
   channelName: string;
   partnerName: string;
+  partnerId: string;
+  callId: string;
+  callRole: 'caller' | 'callee';
   callType: 'voice' | 'video';
   onEndCall: () => void;
 }
@@ -23,6 +28,9 @@ function formatDuration(seconds: number): string {
 export default function VideoCallOverlay({
   channelName,
   partnerName,
+  partnerId,
+  callId,
+  callRole,
   callType,
   onEndCall,
 }: VideoCallOverlayProps) {
@@ -36,6 +44,7 @@ export default function VideoCallOverlay({
     isCameraOff,
     toggleMute,
     toggleCamera,
+    remoteUser,
     error,
     callDuration,
   } = useAgoraCall();
@@ -43,6 +52,7 @@ export default function VideoCallOverlay({
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const hasJoinedRef = useRef(false);
+  const endedRef = useRef(false);
 
   // Attach local video track to video element
   useEffect(() => {
@@ -66,22 +76,37 @@ export default function VideoCallOverlay({
     }
   }, [channelName, joinCall]);
 
-  // Handle end call — bill the user for the call duration, then tear down
+  // If the other party ends or declines the call, tear down locally.
+  useEffect(() => {
+    if (!callId) return;
+    const unsub = listenCall(callId, (status) => {
+      if ((status === 'ended' || status === 'declined' || status === 'missed') && !endedRef.current) {
+        endedRef.current = true;
+        leaveCall();
+        onEndCall();
+      }
+    });
+    return () => unsub();
+  }, [callId, leaveCall, onEndCall]);
+
+  // Handle end call — bill the CALLER for the call duration, then tear down.
+  // Only the caller pays; the callee receives a share (credited server-side).
   const handleEndCall = useCallback(() => {
+    if (endedRef.current) return;
+    endedRef.current = true;
     const finalDuration = callDuration;
     leaveCall();
+    if (callId) setCallStatus(callId, 'ended').catch(() => {});
     onEndCall();
 
-    if (finalDuration > 0) {
+    if (callRole === 'caller' && finalDuration > 0) {
       const currentUser = useAuthStore.getState().user;
       if (currentUser) {
-        fetch('/api/coins/call-billing', {
+        authFetch('/api/coins/call-billing', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            userId: currentUser.uid,
             callType,
-            partnerId: partnerName,
+            partnerId,
             durationSeconds: finalDuration,
           }),
         })
@@ -96,7 +121,7 @@ export default function VideoCallOverlay({
           });
       }
     }
-  }, [leaveCall, onEndCall, callDuration, callType, partnerName]);
+  }, [leaveCall, onEndCall, callDuration, callType, partnerId, callId, callRole]);
 
   return (
     <motion.div
@@ -191,7 +216,7 @@ export default function VideoCallOverlay({
                         animate={{ opacity: [0.4, 0.8, 0.4] }}
                         transition={{ duration: 1.5, repeat: Infinity }}
                       >
-                        Waiting for video...
+                        {remoteUser ? 'Waiting for video…' : 'Ringing…'}
                       </motion.p>
                     </div>
                   </div>
@@ -282,7 +307,7 @@ export default function VideoCallOverlay({
 
               <div className="text-center">
                 <p className="text-white font-semibold text-lg">{partnerName}</p>
-                {isJoined ? (
+                {remoteUser ? (
                   <motion.p
                     className="text-[#25D366] text-sm mt-1"
                     initial={{ opacity: 0 }}
@@ -296,7 +321,7 @@ export default function VideoCallOverlay({
                     animate={{ opacity: [0.4, 0.8, 0.4] }}
                     transition={{ duration: 1, repeat: Infinity }}
                   >
-                    Calling...
+                    Ringing…
                   </motion.p>
                 )}
               </div>

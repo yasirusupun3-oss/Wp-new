@@ -8,6 +8,7 @@ import { db } from '@/lib/firebase';
 import { useCallStore, useWalletStore } from '@/lib/store';
 import { useAuth } from '@/hooks/useAuth';
 import { GlassmorphismCard } from '@/components/three/GlassmorphismCard';
+import { createCallInvite } from '@/lib/calls';
 
 interface RealUser {
   uid: string;
@@ -33,7 +34,7 @@ const itemVariants = {
 
 export default function VideoCallsHome() {
   const [searchQuery, setSearchQuery] = useState('');
-  const { setInCall } = useCallStore();
+  const { startCall } = useCallStore();
   const { coinBalance } = useWalletStore();
   const { user } = useAuth();
   const [realUsers, setRealUsers] = useState<RealUser[]>([]);
@@ -60,10 +61,31 @@ export default function VideoCallsHome() {
   }, [user]);
 
   const handleVideoCall = useCallback(
-    (partner: string) => {
-      setInCall(true, 'video', partner);
+    async (partner: RealUser) => {
+      if (!user || !partner.uid) return;
+      try {
+        const { callId, channelName } = await createCallInvite({
+          callerId: user.uid,
+          callerName: user.displayName,
+          callerPhoto: user.photoURL,
+          calleeId: partner.uid,
+          calleeName: partner.displayName,
+          callType: 'video',
+        });
+        startCall({
+          callType: 'video',
+          partnerName: partner.displayName,
+          partnerId: partner.uid,
+          callId,
+          channelName,
+          role: 'caller',
+        });
+      } catch (err) {
+        console.error('[call] failed to start', err);
+        alert('Could not start the call. Please try again.');
+      }
     },
-    [setInCall]
+    [user, startCall]
   );
 
   const filteredContacts = realUsers.filter((c) =>
@@ -131,7 +153,7 @@ export default function VideoCallsHome() {
           ) : (
             filteredContacts.map((contact) => (
               <motion.div key={contact.uid} variants={itemVariants} transition={{ type: 'spring', stiffness: 300, damping: 25 }}>
-                <GlassmorphismCard variant="dark" className="rounded-xl px-3 py-3" onClick={() => handleVideoCall(contact.displayName)}>
+                <GlassmorphismCard variant="dark" className="rounded-xl px-3 py-3" onClick={() => handleVideoCall(contact)}>
                   <div className="flex items-center gap-3">
                     <div
                       className="w-11 h-11 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0"

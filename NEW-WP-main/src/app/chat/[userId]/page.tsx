@@ -11,6 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useAIReply, isAIBot } from '@/hooks/useAIReply';
 import { useWalletStore, useCallStore } from '@/lib/store';
 import { type RomanticGift } from '@/lib/store';
+import { createCallInvite } from '@/lib/calls';
 import ChatBubble from '@/components/chat/ChatBubble';
 import MessageInput from '@/components/chat/MessageInput';
 import RomanticGiftPanel from '@/components/chat/RomanticGiftPanel';
@@ -43,6 +44,7 @@ export default function ChatPage() {
 
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { coinBalance } = useWalletStore();
+  const { startCall } = useCallStore();
   const { messages, sendMessage, sendMessageWithGift, isLoading, otherUser } = useMessages(otherUserId);
   const { isBot, triggerAIReply } = useAIReply(otherUserId, user?.uid || '');
 
@@ -116,14 +118,33 @@ export default function ChatPage() {
     setShowGiftPanel(true);
   };
 
-  const handleVideoCall = () => {
+  const handleVideoCall = async () => {
     if (!canAffordCall) {
       alert(`වීඩියෝ කෝල් එකක් ගැනීමට අවම වශයෙන් කොයින් ${VIDEO_CALL_MIN_COST}ක් තිබිය යුතුය.`);
       return;
     }
-    if (otherUser) {
-      // අලුත් පේජ් එකට යැවීම
-      router.push(`/video-call?name=${encodeURIComponent(otherUser.displayName || 'User')}`);
+    if (otherUser && user) {
+      try {
+        const { callId, channelName } = await createCallInvite({
+          callerId: user.uid,
+          callerName: user.displayName,
+          callerPhoto: user.photoURL,
+          calleeId: otherUserId,
+          calleeName: otherUser.displayName || 'User',
+          callType: 'video',
+        });
+        startCall({
+          callType: 'video',
+          partnerName: otherUser.displayName || 'User',
+          partnerId: otherUserId,
+          callId,
+          channelName,
+          role: 'caller',
+        });
+      } catch (err) {
+        console.error('[call] failed to start', err);
+        alert('Could not start the call. Please try again.');
+      }
     }
   };
 

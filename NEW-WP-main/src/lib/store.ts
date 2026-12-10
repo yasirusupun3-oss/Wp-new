@@ -190,12 +190,26 @@ export const useWalletStore = create<WalletState>((set) => ({
 }));
 
 // ─── Calls State ─────────────────────────────────────
+interface StartCallOpts {
+  callType: 'voice' | 'video';
+  partnerName: string;
+  partnerId: string;
+  callId: string;
+  channelName: string;
+  role: 'caller' | 'callee';
+}
+
 interface CallState {
   isInCall: boolean;
   callType: 'voice' | 'video' | null;
   callPartner: string | null;
+  callPartnerId: string | null;
+  callId: string | null;
+  channelName: string | null;
+  callRole: 'caller' | 'callee' | null;
   callStartTime: number | null;
   callDuration: number;
+  startCall: (opts: StartCallOpts) => void;
   setInCall: (inCall: boolean, type?: 'voice' | 'video' | null, partner?: string | null) => void;
   setCallDuration: (duration: number) => void;
   endCall: () => void;
@@ -205,13 +219,33 @@ export const useCallStore = create<CallState>((set) => ({
   isInCall: false,
   callType: null,
   callPartner: null,
+  callPartnerId: null,
+  callId: null,
+  channelName: null,
+  callRole: null,
   callStartTime: null,
   callDuration: 0,
+  startCall: (opts) =>
+    set({
+      isInCall: true,
+      callType: opts.callType,
+      callPartner: opts.partnerName,
+      callPartnerId: opts.partnerId,
+      callId: opts.callId,
+      channelName: opts.channelName,
+      callRole: opts.role,
+      callStartTime: Date.now(),
+      callDuration: 0,
+    }),
   setInCall: (inCall, type, partner) =>
     set({
       isInCall: inCall,
       callType: type || null,
       callPartner: partner || null,
+      callPartnerId: null,
+      callId: null,
+      channelName: null,
+      callRole: null,
       callStartTime: inCall ? Date.now() : null,
       callDuration: 0,
     }),
@@ -221,6 +255,10 @@ export const useCallStore = create<CallState>((set) => ({
       isInCall: false,
       callType: null,
       callPartner: null,
+      callPartnerId: null,
+      callId: null,
+      channelName: null,
+      callRole: null,
       callStartTime: null,
       callDuration: 0,
     }),

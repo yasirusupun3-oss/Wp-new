@@ -8,10 +8,12 @@ import { db } from '@/lib/firebase';
 import { useCallStore, useWalletStore } from '@/lib/store';
 import { useAuth } from '@/hooks/useAuth';
 import { GlassmorphismCard } from '@/components/three/GlassmorphismCard';
+import { createCallInvite } from '@/lib/calls';
 
 interface RealCallRecord {
   id: string;
   partnerId: string;
+  partnerName: string;
   callType: 'voice' | 'video';
   durationSeconds: number;
   totalCost: number;
@@ -56,7 +58,7 @@ function timeAgo(ms: number): string {
 
 export default function CallsHome() {
   const [searchQuery, setSearchQuery] = useState('');
-  const { setInCall } = useCallStore();
+  const { startCall } = useCallStore();
   const { coinBalance } = useWalletStore();
   const { user } = useAuth();
 
@@ -79,6 +81,7 @@ export default function CallsHome() {
           return {
             id: d.id,
             partnerId: data.partnerId || 'Unknown',
+            partnerName: data.partnerName || data.partnerId || 'User',
             callType: data.callType || 'voice',
             durationSeconds: data.durationSeconds || 0,
             totalCost: data.totalCost || 0,
@@ -113,14 +116,39 @@ export default function CallsHome() {
   }, [user]);
 
   const handleCall = useCallback(
-    (type: 'voice' | 'video', partner: string) => {
-      setInCall(true, type, partner);
+    async (type: 'voice' | 'video', partner: { uid: string; displayName: string }) => {
+      if (!user) return;
+      if (!partner.uid) {
+        alert('This contact cannot be called yet (missing account id).');
+        return;
+      }
+      try {
+        const { callId, channelName } = await createCallInvite({
+          callerId: user.uid,
+          callerName: user.displayName,
+          callerPhoto: user.photoURL,
+          calleeId: partner.uid,
+          calleeName: partner.displayName,
+          callType: type,
+        });
+        startCall({
+          callType: type,
+          partnerName: partner.displayName,
+          partnerId: partner.uid,
+          callId,
+          channelName,
+          role: 'caller',
+        });
+      } catch (err) {
+        console.error('[call] failed to start', err);
+        alert('Could not start the call. Please try again.');
+      }
     },
-    [setInCall]
+    [user, startCall]
   );
 
   const filteredCalls = recentCalls.filter((call) =>
-    call.partnerId.toLowerCase().includes(searchQuery.toLowerCase())
+    call.partnerName.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
@@ -148,7 +176,7 @@ export default function CallsHome() {
           <GlassmorphismCard
             variant="teal"
             className="rounded-2xl p-4"
-            onClick={() => otherUsers[0] && handleCall('voice', otherUsers[0].displayName)}
+            onClick={() => otherUsers[0] && handleCall('voice', { uid: otherUsers[0].uid, displayName: otherUsers[0].displayName })}
           >
             <div
               className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3"
@@ -163,7 +191,7 @@ export default function CallsHome() {
           <GlassmorphismCard
             className="rounded-2xl p-4"
             style={{ background: 'rgba(139, 92, 246, 0.12)', border: '1px solid rgba(139, 92, 246, 0.25)' }}
-            onClick={() => otherUsers[0] && handleCall('video', otherUsers[0].displayName)}
+            onClick={() => otherUsers[0] && handleCall('video', { uid: otherUsers[0].uid, displayName: otherUsers[0].displayName })}
           >
             <div
               className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-3"
@@ -185,6 +213,50 @@ export default function CallsHome() {
         )}
       </motion.div>
 
+      {/* ── People you can call (real registered users) ── */}
+      {otherUsers.length > 0 && (
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, delay: 0.08 }}>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-[#E9EDEF] text-base font-semibold">Contacts</h2>
+            <span className="text-[#8696A0] text-xs">{otherUsers.length} online</span>
+          </div>
+          <div className="space-y-2">
+            {otherUsers.slice(0, 12).map((u) => (
+              <GlassmorphismCard key={u.uid} variant="dark" className="rounded-xl px-3 py-2.5">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 overflow-hidden"
+                    style={{ background: colorForId(u.uid) }}
+                  >
+                    {u.photoURL ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={u.photoURL} alt={u.displayName} className="h-full w-full object-cover" />
+                    ) : (
+                      u.displayName.charAt(0).toUpperCase()
+                    )}
+                  </div>
+                  <p className="flex-1 min-w-0 text-sm font-semibold truncate text-[#E9EDEF]">{u.displayName}</p>
+                  <button
+                    onClick={() => handleCall('voice', { uid: u.uid, displayName: u.displayName })}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#00A884]/15 text-[#00A884] hover:bg-[#00A884]/25 transition-colors"
+                    aria-label={`Voice call ${u.displayName}`}
+                  >
+                    <Phone size={16} />
+                  </button>
+                  <button
+                    onClick={() => handleCall('video', { uid: u.uid, displayName: u.displayName })}
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-purple-500/15 text-purple-400 hover:bg-purple-500/25 transition-colors"
+                    aria-label={`Video call ${u.displayName}`}
+                  >
+                    <Video size={16} />
+                  </button>
+                </div>
+              </GlassmorphismCard>
+            ))}
+          </div>
+        </motion.div>
+      )}
+
       {/* ── Recent Calls Section (real data) ── */}
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, delay: 0.1 }}>
         <div className="flex items-center justify-between mb-3">
@@ -204,16 +276,16 @@ export default function CallsHome() {
               const secs = call.durationSeconds % 60;
               return (
                 <motion.div key={call.id} variants={itemVariants} transition={{ type: 'spring', stiffness: 300, damping: 25 }}>
-                  <GlassmorphismCard variant="dark" className="rounded-xl px-3 py-3" onClick={() => handleCall(call.callType, call.partnerId)}>
+                  <GlassmorphismCard variant="dark" className="rounded-xl px-3 py-3" onClick={() => handleCall(call.callType, { uid: call.partnerId, displayName: call.partnerName })}>
                     <div className="flex items-center gap-3">
                       <div
                         className="w-11 h-11 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0"
                         style={{ background: colorForId(call.partnerId) }}
                       >
-                        {call.partnerId.charAt(0).toUpperCase()}
+                        {call.partnerName.charAt(0).toUpperCase()}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold truncate text-[#E9EDEF]">{call.partnerId}</p>
+                        <p className="text-sm font-semibold truncate text-[#E9EDEF]">{call.partnerName}</p>
                         <div className="flex items-center gap-1.5 mt-0.5">
                           {call.callType === 'voice' ? (
                             <Phone size={12} className="text-[#00A884]" />

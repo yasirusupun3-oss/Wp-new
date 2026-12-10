@@ -57,6 +57,19 @@ service cloud.firestore {
       }
     }
 
+    // ── calls/{callId} — 1:1 call signaling (ring / accept / decline) ──
+    match /calls/{callId} {
+      allow read: if isSignedIn() &&
+        (resource.data.callerId == request.auth.uid ||
+         resource.data.calleeId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        request.resource.data.callerId == request.auth.uid;
+      allow update: if isSignedIn() &&
+        (resource.data.callerId == request.auth.uid ||
+         resource.data.calleeId == request.auth.uid);
+      allow delete: if false;
+    }
+
     // ── callRecords/{id} — call history, written by the server (Admin SDK) ──
     match /callRecords/{id} {
       allow read: if isSignedIn() &&

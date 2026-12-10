@@ -19,6 +19,8 @@ import { LiveErrorBoundary } from '@/components/live/LiveErrorBoundary';
 import AdRewardOverlay from '@/components/ads/AdRewardOverlay';
 import LiveFeedList from '@/components/live/LiveFeedList';
 import VideoCallOverlay from '@/components/calls/VideoCallOverlay';
+import IncomingCallOverlay from '@/components/calls/IncomingCallOverlay';
+import { listenIncomingCalls, setCallStatus, type CallInvite } from '@/lib/calls';
 
 const tabComponents: Record<AppTab, React.ComponentType> = {
   chats: ChatList,
@@ -79,8 +81,53 @@ export default function AppShell() {
 
   const { activeTab, showLivePage, setShowLivePage } = useAppStore();
   const { isVirtualStream } = useLiveStore();
-  const { isInCall, callType, callPartner, endCall } = useCallStore();
+  const { isInCall, callType, callPartner, callPartnerId, callId, channelName, callRole, endCall, startCall } = useCallStore();
   const ActiveComponent = tabComponents[activeTab];
+
+  // ─── Incoming-call listener ─────────────────────────────────────────────
+  const [incoming, setIncoming] = useState<CallInvite | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    const unsub = listenIncomingCalls(user.uid, (invite) => {
+      // Ignore invites for a call we're already in (including our own outgoing one),
+      // and ignore a ring if we already accepted it.
+      if (isInCall) return;
+      setIncoming((prev) => {
+        if (invite && (!prev || prev.id !== invite.id)) return invite;
+        if (!invite) return null;
+        return prev;
+      });
+    });
+    return () => unsub();
+  }, [user, isInCall]);
+
+  const acceptIncoming = () => {
+    if (!incoming) return;
+    setCallStatus(incoming.id, 'accepted').catch(() => {});
+    startCall({
+      callType: incoming.callType,
+      partnerName: incoming.callerName,
+      partnerId: incoming.callerId,
+      callId: incoming.id,
+      channelName: incoming.channelName,
+      role: 'callee',
+    });
+    setIncoming(null);
+  };
+
+  const declineIncoming = () => {
+    if (!incoming) return;
+    setCallStatus(incoming.id, 'declined').catch(() => {});
+    setIncoming(null);
+  };
+
+  // Auto-dismiss an incoming ring after 35s (caller stopped ringing).
+  useEffect(() => {
+    if (!incoming) return;
+    const t = setTimeout(() => setIncoming(null), 35000);
+    return () => clearTimeout(t);
+  }, [incoming]);
 
   // --- Authentication Logic ---
   useEffect(() => {
@@ -113,10 +160,10 @@ export default function AppShell() {
   // යූසර් නැත්නම් මුකුත්ම පෙන්වන්න එපා (Redirect වෙනකන්)
   if (!user) return null;
 
-  // Generate a channel name from call partner's name for Agora
-  const callChannelName = callPartner
+  // Channel name comes from the call invite so caller + callee share one room.
+  const callChannelName = channelName || (callPartner
     ? `call_${callPartner.replace(/\s+/g, '_').toLowerCase()}_${Date.now()}`
-    : '';
+    : '');
 
   return (
     <div className="flex flex-col h-dvh w-full max-w-lg mx-auto overflow-hidden bg-background">
@@ -180,6 +227,18 @@ export default function AppShell() {
         )}
       </AnimatePresence>
 
+      {/* Incoming call ring */}
+      <AnimatePresence>
+        {incoming && !isInCall && (
+          <IncomingCallOverlay
+            key="incoming-call"
+            invite={incoming}
+            onAccept={acceptIncoming}
+            onDecline={declineIncoming}
+          />
+        )}
+      </AnimatePresence>
+
       {/* Video Call Overlay */}
       <AnimatePresence>
         {isInCall && callType && callPartner && (
@@ -196,6 +255,9 @@ export default function AppShell() {
               <VideoCallOverlay
                 channelName={callChannelName}
                 partnerName={callPartner}
+                partnerId={callPartnerId ?? ''}
+                callId={callId ?? ''}
+                callRole={callRole ?? 'caller'}
                 callType={callType}
                 onEndCall={endCall}
               />
