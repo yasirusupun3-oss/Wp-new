@@ -85,7 +85,9 @@ export default function ChatPage() {
       alert(
         result.reason === 'no_coins'
           ? "කොයින් ප්‍රමාණවත් නැත. පණිවිඩයක් යැවීමට කොයින් 10ක් අවශ්‍යයි."
-          : `පණිවිඩය යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.\n\n(${result.detail || 'unknown error'})`,
+          : result.reason === 'auth'
+            ? "ඔබේ login session එක කල් ඉකුත් වී ඇත. නැවත login වී පසුව උත්සාහ කරන්න."
+            : `පණිවිඩය යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.\n\n(${result.detail || 'unknown error'})`,
       );
       return;
     }
@@ -106,7 +108,9 @@ export default function ChatPage() {
       alert(
         result.reason === 'no_coins'
           ? `මේ තෑග්ග යැවීමට කොයින් ${gift.cost}ක් අවශ්‍යයි — ඔබේ balance එකේ ප්‍රමාණවත් කොයින් නැත.`
-          : `තෑග්ග යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.\n\n(${result.detail || 'unknown error'})`,
+          : result.reason === 'auth'
+            ? "ඔබේ login session එක කල් ඉකුත් වී ඇත. නැවත login වී පසුව උත්සාහ කරන්න."
+            : `තෑග්ග යැවීමට නොහැකි විය. නැවත උත්සාහ කරන්න.\n\n(${result.detail || 'unknown error'})`,
       );
       return;
     }

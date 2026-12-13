@@ -146,7 +146,7 @@ export function useMessages(otherUserId: string) {
   }, [otherUserId, user, isAuthenticated]);
 
   const sendMessage = useCallback(
-    async (text: string): Promise<{ ok: boolean; reason?: 'no_coins' | 'error'; detail?: string }> => {
+    async (text: string): Promise<{ ok: boolean; reason?: 'no_coins' | 'auth' | 'error'; detail?: string }> => {
       const currentUser = useAuthStore.getState().user;
       if (!currentUser) return { ok: false, reason: 'error', detail: 'Not signed in' };
       if (!text.trim()) return { ok: false, reason: 'error' };
@@ -164,6 +164,12 @@ export function useMessages(otherUserId: string) {
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 402) return { ok: false, reason: 'no_coins' };
+        if (res.status === 401) {
+          // Session/token problem, not a coin problem. authFetch already tried
+          // to refresh the ID token, so this means the user needs to sign in
+          // again (e.g. token revoked or signed out in another tab).
+          return { ok: false, reason: 'auth' };
+        }
         if (!res.ok || !data.success || typeof data.balanceAfter !== 'number') {
           console.error('[sendMessage] billing failed', res.status, data);
           return {
@@ -242,7 +248,7 @@ export function useMessages(otherUserId: string) {
     async (
       text: string,
       gift: { emoji: string; name: string; cost: number },
-    ): Promise<{ ok: boolean; reason?: 'no_coins' | 'error'; detail?: string }> => {
+    ): Promise<{ ok: boolean; reason?: 'no_coins' | 'auth' | 'error'; detail?: string }> => {
       const currentUser = useAuthStore.getState().user;
       if (!currentUser) return { ok: false, reason: 'error', detail: 'Not signed in' };
 
@@ -259,6 +265,7 @@ export function useMessages(otherUserId: string) {
         });
         const data = await res.json().catch(() => ({}));
         if (res.status === 402) return { ok: false, reason: 'no_coins' };
+        if (res.status === 401) return { ok: false, reason: 'auth' };
         if (!res.ok || !data.success || typeof data.balanceAfter !== 'number') {
           console.error('[sendMessageWithGift] billing failed', res.status, data);
           return { ok: false, reason: 'error', detail: `HTTP ${res.status}: ${data?.error || 'unknown error'}` };
